@@ -141,7 +141,7 @@ export function blankStats(m = mathState()) {
 }
 
 // ---------- 시계와 시간 기록 (11-13 사용자 요청 — 문제·단계·한 판 규칙은 clockData.ts) ----------
-/** 통과한 단계 수 0~8 (0 = 바늘 알아보기부터, 8 = 일곱 단계 모두 통과) */
+/** 통과한 단계 수 0~19 (0 = 바늘 알아보기부터, 19 = 18단계까지 모두 통과 — 12-03에 8에서 늘림) */
 export const clockLv = (m = mathState()) => Math.max(0, Math.min(CK_MAX, Math.floor(m.lv.ck ?? 0)));
 /** 단계 정하기 (통과·부모 설정) — 두 기기에서는 나중에 바꾼 쪽. 0은 칸을 지워 '처음부터'(예전 기록과 같은 모양) */
 export function setClockLv(n: number) {

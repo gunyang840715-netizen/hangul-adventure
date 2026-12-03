@@ -395,5 +395,8 @@ export function clockLines(): string[] {
   return [
     ...Object.values(CLOCK_HAND), ...Object.values(CLOCK_HAND_MORE), CLOCK_TAP_ASK, CLOCK_MATCH_ASK, ...Object.values(CLOCK_MATCH_MISS), CLOCK_MATCH_OK,
     ...CLOCK_DAY, CLOCK_LOCKED, CLOCK_PASS, CLOCK_FAST, CLOCK_MORE, CLOCK_ALL, ...CK_STEPS.map(x => x.learned), CK_MIX_LEARNED, CK_REVIEW_LEARNED,
+    CLOCK_ALL_N,
   ];
 }
+/** 시계와 시간을 모두 통과했을 때 (12-03 — 7단계에서 18단계로 늘어 '일곱 단계' 대신. 예전 문장 CLOCK_ALL·CLOCK_FAST는 지우지 않고 남김, 녹음 없음·기기 음성) */
+export const CLOCK_ALL_N = '모든 단계를 통과했어요! 이제 골고루 복습해요.';

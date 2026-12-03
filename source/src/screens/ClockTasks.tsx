@@ -1,7 +1,8 @@
 // 시계와 시간 — 문제 화면 조각 (11-13 사용자 요청): 한 화면에 한 가지 과제만
 //  · HandsIntro 시계 바늘 알아보기(누르면 설명 · 설명 카드를 끌어 바늘에 놓기 · 초침은 고르는 심화)
-//  · ReadView 시간 읽기(보기 넷 / 시·분 돌림판) · SetView 시계 맞추기(바늘 끌기) · ShiftView 몇 분 후·전(타임라인 + '시계로 확인하기' 풀이)
-//  · DayView 하루와 여러 날(달력 카드 + 24시간 막대) · DayIntro 하루는 24시간(해와 달)
+//  · ReadView 시간 읽기(보기 넷 / 시·분 돌림판) · SetView 시계 맞추기(바늘 끌기)
+//  · ShiftView 몇 분 후·전 · 몇 시간 몇 분 · 걸린 시간 · 며칠 몇 시('시계로 확인하기' 풀이 — 12-03 아래 수직선은 사용자 요청으로 없앰, 며칠 문제는 달력 카드)
+//  · DayView 하루와 여러 날·단위 바꾸기(카드 + 막대) · CalView 달력(요일·주먹 셈·며칠 후 날짜) · DayIntro 하루는 24시간(해와 달)
 // 오답: 정답을 바로 보여 주지 않고 힌트(clockData.ts) → 다시 풀기. 채점(onJudge)은 '한 번에 맞혔나' 한 번만 알린다.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
@@ -11,7 +12,8 @@ import { ClockFace, HAND_COLOR, HAND_NAME, HAND_UNIT, type Hand } from './ClockF
 import {
   H12, MIN, hm, hmAP, h24, ampmOf, mod, speakable, daySums,
   readJudge, readHint, readExplain, setJudge, setHint as hintForSet, setExplain, setPraise, shiftHint, shiftSteps, shiftExplain, dayHint, dayExplain,
-  type ReadTask, type SetTask, type ShiftTask, type DayTask, type Hint, type TaskTag, type CkOpt,
+  shiftMode, shiftLabel, durLabel, datePart, dateOf, dayNo, josa, UNITS, unitSums, WD1, firstWeekday, monthDays, calPath, calHint, calExplain,
+  type ReadTask, type SetTask, type ShiftTask, type DayTask, type CalTask, type Hint, type TaskTag, type CkOpt, type TMode, type Unit,
 } from '../math/clockData';
 import { CLOCK_HAND, CLOCK_HAND_MORE, CLOCK_TAP_ASK, CLOCK_MATCH_ASK, CLOCK_MATCH_MISS, CLOCK_MATCH_OK, CLOCK_DAY } from '../data/voice';
 
@@ -37,10 +39,13 @@ export function Bubble({ tone, text, line, children }: { tone: Tone; text: strin
   );
 }
 /** '오후 3시 25분' — 시는 짧은 바늘 색, 분은 긴 바늘 색 */
-export function TimeText({ t, ampm, big }: { t: number; ampm?: boolean; big?: boolean }) {
+export function TimeText({ t, ampm, big, mode }: { t: number; ampm?: boolean; big?: boolean; mode?: TMode }) {
+  const dp = mode === 'day' || mode === 'date' ? datePart(t, mode) : '';
+  const ap = ampm || (!!mode && mode !== 'c12');
   return (
     <span class={`ck-time ${big ? 'big' : ''}`}>
-      {ampm && <span class={`ck-ampm ${ampmOf(t) === '오전' ? 'am' : 'pm'}`}>{ampmOf(t)}</span>}
+      {dp && <span class="ck-date">{dp}</span>}
+      {ap && <span class={`ck-ampm ${ampmOf(t) === '오전' ? 'am' : 'pm'}`}>{ampmOf(t)}</span>}
       <b class="h">{H12(t)}시</b>{MIN(t) > 0 && <> <b class="m">{MIN(t)}분</b></>}
     </span>
   );
@@ -51,7 +56,7 @@ export function QBar({ q, tag, children }: { q: string; tag?: TaskTag; children?
   return (
     <div class="ck-q" data-ck-q={q}>
       <Spk text={q} />
-      <div class="ck-q-text">{children ?? q}</div>
+      <div class={`ck-q-text ${q.length > 44 ? 'longer' : q.length > 30 ? 'long' : ''}`}>{children ?? q}</div>
       {tag && TAG_TEXT[tag] && <span class={`ck-tagchip ${tag}`}>{TAG_TEXT[tag]}</span>}
     </div>
   );
@@ -248,72 +253,32 @@ export function SetView({ task, tag, onJudge, onNext }: TaskProps<SetTask>) {
   );
 }
 
-// ---------------- 몇 분 후·전 ----------------
-/** 타임라인: 시작 → (정각) → 도착. 풀이 때 바늘과 같이 움직인다 */
-function Timeline({ task, tNow, stepIdx, phase, aim }: { task: ShiftTask; tNow: number; stepIdx: number; phase: 'ask' | 'anim' | 'done'; aim?: boolean }) {
-  const steps = useMemo(() => shiftSteps(task), [task]);
-  const s = task.start, e = task.start + task.delta, after = task.delta > 0;
-  const lo = Math.floor(Math.min(s, e) / 60) * 60;
-  let hi = Math.ceil(Math.max(s, e) / 60) * 60;
-  if (hi === lo) hi = lo + 60;
-  const W = 940, X0 = 40, Y = 104;
-  const x = (t: number) => X0 + (t - lo) / (hi - lo) * W;
-  const wide = hi - lo > 60;
-  const ticks = [];
-  for (let t = lo; t <= hi; t += 5) ticks.push(t);
-  const d = Math.abs(task.delta);
-  const hop = (from: number, to: number, label: string, done: boolean, key: number) => {
-    const x1 = x(from), x2 = x(to), top = Math.min(62, Math.abs(x2 - x1) / 2 + 16);
-    return (
-      <g key={key} class="ck-hop" data-hop={label}>
-        <path d={`M${x1} ${Y - 6} Q${(x1 + x2) / 2} ${Y - 6 - top * 1.5} ${x2} ${Y - 6}`} fill="none" stroke={after ? '#4dabf7' : '#ff922b'} stroke-width="6" stroke-linecap="round" />
-        {done && <text x={(x1 + x2) / 2} y={Math.min(Y - 14 - top * 0.75, Y - 64)} text-anchor="middle" font-size="24" fill={after ? '#1971c2' : '#d9480f'}>{label}</text>}
-      </g>
-    );
-  };
-  const flag = (t: number, label: string, color: string, below: string) => (
-    <g class="ck-flag" data-flag={label}>
-      <line x1={x(t)} y1={Y - 26} x2={x(t)} y2={Y + 8} stroke={color} stroke-width="5" stroke-linecap="round" />
-      <circle cx={x(t)} cy={Y} r="10" fill={color} stroke="#fff" stroke-width="3" />
-      <rect x={x(t) - 34} y={Y - 56} width="68" height="30" rx="15" fill={color} />
-      <text x={x(t)} y={Y - 40} text-anchor="middle" dominant-baseline="middle" font-size="20" fill="#fff">{label}</text>
-      <text x={x(t)} y={Y + 62} text-anchor="middle" font-size="22" fill={color}>{below}</text>
-    </g>
-  );
-  const ax = x(s), dir = after ? 1 : -1;
+// ---------------- 몇 분 후·전 · 몇 시간 몇 분 · 걸린 시간 · 며칠 몇 시 ----------------
+// 12-03 사용자 요청: 화면 아래의 수직선(타임라인)은 없앰 — 풀이는 시계 바늘이 직접 움직이고, 지나온 걸음은 오른쪽의 작은 칩(+24시간 · +2시간 · +20분)으로
+/** 달력 한 장 (며칠 몇 시 문제): 날짜 + 오전/오후 — 시계가 움직이다 날짜가 바뀌면 넘어가는 모습 */
+export function DateCard({ t, mode, cap, small }: { t: number; mode: TMode; cap?: string; small?: boolean }) {
+  const md = mode === 'date' ? dateOf(t) : null;
+  const day = md ? md.d : dayNo(t);
+  const am = ampmOf(t) === '오전';
   return (
-    <svg class="ck-timeline" width="1012" height="176" viewBox="0 0 1020 176" data-timeline={`${lo}-${hi}`}>
-      <line x1={X0 - 16} y1={Y} x2={X0 + W + 16} y2={Y} stroke="#b8a7c9" stroke-width="6" stroke-linecap="round" />
-      {ticks.map(t => {
-        const hour = mod(t, 60) === 0, mm = mod(t, 60);
-        const lab = hour ? `${H12(t)}시` : wide ? (mm % 15 === 0 ? String(mm) : '') : String(mm);
-        return (
-          <g>
-            <line x1={x(t)} y1={Y - (hour ? 16 : 8)} x2={x(t)} y2={Y + (hour ? 16 : 8)} stroke={hour ? '#4a2d5e' : '#b8a7c9'} stroke-width={hour ? 5 : 3} stroke-linecap="round" />
-            {lab && <text x={x(t)} y={Y + (hour ? 40 : 30)} text-anchor="middle" font-size={hour ? 24 : 17} fill={hour ? '#4a2d5e' : '#8f7aa6'}>{lab}</text>}
-          </g>
-        );
-      })}
-      {(phase === 'ask' || aim) && (
-        <g class={`ck-dir ${aim ? 'hint' : ''}`}>
-          <line x1={ax} y1={Y - 74} x2={ax + dir * 96} y2={Y - 74} stroke={after ? '#4dabf7' : '#ff922b'} stroke-width="7" stroke-linecap="round" stroke-dasharray="2 12" />
-          <path d={`M${ax + dir * 118} ${Y - 74} l${-dir * 20} -12 v24 Z`} fill={after ? '#4dabf7' : '#ff922b'} />
-          <text x={ax + dir * 60} y={Y - 86} text-anchor="middle" font-size="22" fill={after ? '#1971c2' : '#d9480f'}>{d}분 {after ? '후' : '전'}</text>
-        </g>
-      )}
-      {phase !== 'ask' && steps.map((st, i) => (i < stepIdx || phase === 'done' ? hop(st.from, st.to, st.hop, true, i) : i === stepIdx ? hop(st.from, tNow, st.hop, false, i) : null))}
-      {flag(s, '시작', '#f06595', hm(s))}
-      {phase === 'done' ? flag(e, '도착', '#37b24d', hm(e)) : phase === 'anim' && <circle cx={x(tNow)} cy={Y} r="9" fill={after ? '#4dabf7' : '#ff922b'} stroke="#fff" stroke-width="3" />}
-    </svg>
+    <div class={`ck-datecard ${small ? 'small' : ''}`} data-datecard={datePart(t, mode)}>
+      {cap && <div class="ck-datecard-cap">{cap}</div>}
+      <div class="ck-datecard-top">{md ? `${md.mo}월` : '📅'}</div>
+      <div key={`${md?.mo ?? 0}-${day}`} class="ck-datecard-day"><b>{day}</b>일</div>
+      <div class={`ck-datecard-ap ${am ? 'am' : 'pm'}`}>{am ? '🌞 오전' : '🌙 오후'}</div>
+    </div>
   );
 }
+interface Chip { u: string; v: number; cur: boolean }
 export function ShiftView({ task, tag, onJudge, onNext }: TaskProps<ShiftTask>) {
+  const mode = shiftMode(task), days = mode === 'day' || mode === 'date', dur = task.ask === 'dur', legacy = !task.mode;
   const [pick, setPick] = useState<number | null>(null);
   const [phase, setPhase] = useState<'ask' | 'anim' | 'done'>('ask');
   const [tNow, setTNow] = useState(task.start);
   const [stepIdx, setStepIdx] = useState(-1);
-  const [aim, setAim] = useState(false);                     // 풀이 ②: 긴 바늘이 움직일 방향을 화살표로 미리 보여 주는 중
+  const [aim, setAim] = useState(false);                     // 풀이 ②: 움직일 방향을 화살표로 미리 보여 주는 중
   const [atHour, setAtHour] = useState(false);               // 풀이 ③: 정각을 지나는 순간 — 다음 '시'로 넘어간 짧은 바늘을 강조
+  const [dayFill, setDayFill] = useState<number | null>(null);   // 하루(24시간) 걸음: 24시간 막대를 채우는 중 (0~24)
   const [hintOn, setHintOn] = useState(false);
   const alive = useRef(true);
   const timer = useRef(0);
@@ -321,10 +286,11 @@ export function ShiftView({ task, tag, onJudge, onNext }: TaskProps<ShiftTask>) 
   const steps = useMemo(() => shiftSteps(task), [task]);
   useEffect(() => () => { alive.current = false; clearTimeout(timer.current); }, []);
   const end = task.start + task.delta, after = task.delta > 0, d = Math.abs(task.delta);
-  const L = (t: number) => (task.ampm ? hmAP(t) : hm(t));
+  const L = (t: number) => shiftLabel(task, t);
+  const ans = task.opts.find(o => o.ok)!.label;
   const chosen = pick !== null ? task.opts[pick] : null;
   /** 시계로 확인하기: 바늘이 실제로 움직이며 풀이를 보여 준다 → 고른 답 채점
-   *  ① 시작 시각(시계에 표시돼 있음) → ② 긴 바늘이 움직일 방향을 화살표로 → ③ 60분이 되면 '시'가 넘어가는 모습(정각에서 멈춤) → ④ 도착 시각 강조 */
+   *  ① 시작 시각 → ② 움직일 방향 화살표 → ③ 하루씩(달력만 넘김)·시간·분 차례로(정각·밤 12시에서 멈춤) → ④ 도착 시각(걸린 시간) 강조 */
   const run = async () => {
     if (phase !== 'ask' || pick === null) return;
     sfx.tap();
@@ -334,13 +300,24 @@ export function ShiftView({ task, tag, onJudge, onNext }: TaskProps<ShiftTask>) 
     if (!alive.current) return;
     setAim(false);
     for (let i = 0; i < steps.length && alive.current; i++) {
+      const st = steps[i];
       setStepIdx(i); setAtHour(false);
       sfx.whoosh();
-      await tween(steps[i].from, steps[i].to, Math.max(1000, Math.min(2600, Math.abs(steps[i].to - steps[i].from) * 60)), alive, setTNow);
+      if (st.unit === 'day') {
+        // 하루: 시계는 그대로(같은 시각), 24시간 막대를 채운 뒤 달력을 한 장 넘긴다
+        await tween(0, 24, 1300, alive, v => setDayFill(v));
+        if (!alive.current) return;
+        setDayFill(null); setTNow(st.to); sfx.sparkle();
+        await wait(1200);
+        continue;
+      }
+      const span = Math.abs(st.to - st.from);
+      await tween(st.from, st.to, st.unit === 'h' ? Math.max(900, Math.min(2600, span * 12)) : Math.max(1000, Math.min(2600, span * 60)), alive, setTNow);
       if (!alive.current) return;
-      setTNow(steps[i].to);
-      if (task.cross && mod(steps[i].to, 60) === 0) { setAtHour(true); sfx.sparkle(); } else sfx.stroke();
-      await wait(i < steps.length - 1 ? 1500 : 700);
+      setTNow(st.to);
+      if (task.cross && st.unit !== 'h' && mod(st.to, 60) === 0) { setAtHour(true); sfx.sparkle(); } else sfx.stroke();
+      const nx = steps[i + 1];
+      await wait(!nx ? 700 : st.unit === 'h' && nx.unit === 'h' && span === 60 ? 500 : 1500);
     }
     if (!alive.current) return;
     setAtHour(false);
@@ -349,92 +326,160 @@ export function ShiftView({ task, tag, onJudge, onNext }: TaskProps<ShiftTask>) 
     onJudge(ok);
     if (ok) { celebrate(box.current); timer.current = window.setTimeout(onNext, 3200); } else sfx.boing();
   };
-  const aimText = after ? `'후'는 시계 방향! 긴 바늘이 앞으로 ${d}분 가요.` : `'전'은 시계 반대 방향! 긴 바늘이 뒤로 ${d}분 가요.`;
-  const caption = phase !== 'anim' ? '' : aim ? aimText : stepIdx >= 0 ? steps[stepIdx].text : '';
-  const arc = aim ? { from: task.start, to: task.start + (after ? 1 : -1) * Math.min(d, 12) } : phase !== 'ask' ? { from: task.start, to: tNow } : null;
+  const aimText = legacy ? (after ? `'후'는 시계 방향! 긴 바늘이 앞으로 ${d}분 가요.` : `'전'은 시계 반대 방향! 긴 바늘이 뒤로 ${d}분 가요.`)
+    : dur ? (after ? `${L(task.start)}에서 ${L(end)}까지 시계 방향으로 가 봐요.` : `${L(task.start)}에서 ${L(end)}까지 거꾸로 가 봐요.`)
+      : after ? `'후'는 시계 방향! 앞으로 ${durLabel(d)} 가요.` : `'전'은 시계 반대 방향! 뒤로 ${durLabel(d)} 가요.`;
+  const cur = stepIdx >= 0 ? steps[stepIdx] : null;
+  const caption = phase !== 'anim' ? '' : aim ? aimText : cur ? cur.text : '';
+  const arc = aim ? { from: task.start, to: task.start + (after ? 1 : -1) * Math.min(d, 12) }
+    : legacy ? (phase !== 'ask' ? { from: task.start, to: tNow } : null)
+      : phase === 'anim' && cur && (cur.unit ?? 'm') === 'm' ? { from: cur.from, to: tNow } : null;
+  const glow = phase === 'anim' ? (atHour || cur?.unit === 'h' ? 'h' : cur?.unit === 'day' ? null : 'm') : null;
+  // 지나온 걸음 칩: 하루는 하나씩, 시간·분은 이어진 것끼리 합쳐서
+  const chips: Chip[] = [];
+  const upto = phase === 'done' ? steps.length - 1 : phase === 'anim' ? stepIdx : -1;
+  for (let i = 0; i <= upto; i++) {
+    const st = steps[i], u = st.unit ?? 'm', v = Math.abs(st.to - st.from), last = chips[chips.length - 1];
+    const isCur = phase === 'anim' && i === stepIdx;
+    if (u !== 'day' && last && last.u === u) { last.v += v; last.cur = isCur; } else chips.push({ u, v, cur: isCur });
+  }
+  const sign = after ? '+' : '−';
+  const chipLabel = (c: Chip) => (c.u === 'day' ? `${sign}24시간` : c.u === 'h' ? `${sign}${c.v / 60}시간` : `${sign}${c.v}분`);
+  const showChips = !legacy;   // 5·6단계(예전 문제)는 칩 없이 — 아래 수직선을 없앤 화면 그대로
+  const longOpts = task.opts.some(o => o.label.length > 9);
+  const qRich = legacy
+    ? <><TimeText t={task.start} ampm={task.ampm} />에서 <b class={after ? 'ck-fwd' : 'ck-back'}>{d}분 {after ? '후' : '전'}</b>{after ? '는' : '은'} 몇 시 몇 분일까요?</>
+    : dur
+      ? (task.back
+        ? <><TimeText t={end} mode={mode} />{josa(L(end), '은/는').slice(L(end).length)} <TimeText t={task.start} mode={mode} />보다 {task.qt}</>
+        : <><TimeText t={task.start} mode={mode} />부터 <TimeText t={end} mode={mode} />까지는 {task.qt}</>)
+      : <><TimeText t={task.start} mode={mode} />에서 <b class={after ? 'ck-fwd' : 'ck-back'}>{durLabel(d)} {after ? '후' : '전'}</b>{after ? '는' : '은'} {task.qt}</>;
   return (
-    <div class="ck-task ck-shift" data-ck-task="shift" data-kind={task.kind} data-ans={L(end)} data-phase={phase} data-aim={aim ? '1' : undefined}>
-      <QBar q={task.q} tag={tag}>
-        <TimeText t={task.start} ampm={task.ampm} />에서 <b class={after ? 'ck-fwd' : 'ck-back'}>{d}분 {after ? '후' : '전'}</b>{after ? '는' : '은'} 몇 시 몇 분일까요?
-      </QBar>
+    <div class={`ck-task ck-shift ${days ? 'days' : ''} ${dur ? 'dur' : ''}`} data-ck-task="shift" data-kind={task.kind} data-mode={mode} data-ask={dur ? 'dur' : 'end'} data-ans={ans} data-phase={phase} data-aim={aim ? '1' : undefined}>
+      <QBar q={task.q} tag={tag}>{qRich}</QBar>
       <div class="ck-body ck-shift-body">
-        <div class="ck-shift-top">
-          <div class="ck-clockbox small" ref={box}>
-            <ClockFace t={tNow} size={350} quiet={phase === 'anim'} arc={arc} arcHint={aim} glow={phase === 'anim' ? (atHour ? 'h' : 'm') : null} />
-          </div>
-          <div class="ck-side">
-            <div class="ck-opts">
-              {task.opts.map((o, i) => {
-                const cls = phase === 'done' ? (o.ok ? 'ok' : i === pick ? 'no' : 'dim') : i === pick ? 'sel' : '';
-                return <button class={`ck-opt ${cls}`} data-opt={o.label} data-ok={o.ok ? '1' : undefined} onClick={() => { if (phase !== 'ask') return; sfx.tap(); setPick(i); }}>{o.label}</button>;
-              })}
+        <div class={`ck-shift-vis ${days ? 'days' : ''}`}>
+          {days && (
+            <div class="ck-datecards">
+              <DateCard t={tNow} mode={mode} cap={dur ? (phase === 'ask' ? (task.back ? '여기서' : '시작') : '지금') : undefined} />
+              {dur && <><span class="ck-dc-arrow">{task.back ? '⟵' : '⟶'}</span><DateCard t={end} mode={mode} cap={task.back ? '여기까지' : '끝'} small /></>}
             </div>
-            {phase === 'ask' && (
-              <div class="ck-shift-btns">
-                <button class={`btn sky ck-verify ${pick !== null ? 'pulse' : 'wait'}`} data-ck-verify="1" disabled={pick === null} onClick={run}>🕒 시계로 확인하기</button>
-                <button class="ck-hintbtn" data-ck-hint="1" onClick={() => { sfx.tap(); setHintOn(true); }}>💡 힌트</button>
-              </div>
-            )}
-            {phase === 'ask' && pick === null && !hintOn && <div class="ck-note">먼저 답을 고른 다음, 시계로 확인해요</div>}
-            {phase === 'ask' && hintOn && <Bubble tone="hint" text={shiftHint(task)} />}
-            {phase === 'anim' && caption && <Bubble tone="info" text={caption} />}
-            {phase === 'done' && (
-              <div class="ck-arrive" data-arrive={L(end)}>
-                <span class="ck-arrive-cap">🏁 도착</span>
-                <TimeText t={end} ampm={task.ampm} big />
-                {task.ampm && <span class="ck-arrive-24" data-h24={h24(end)}>24시간 표기 {h24(end)}</span>}
-              </div>
-            )}
-            {phase === 'done' && (
-              <div class="ck-foot">
-                {chosen?.ok ? <Bubble tone="good" text={`정답! ${shiftExplain(task)}`} /> : <Bubble tone="show" text={chosen?.why || shiftExplain(task)} />}
-                <NextBtn onNext={onNext} />
+          )}
+          <div class={`ck-clockbox ${days || dur ? 'mid' : 'big'}`} ref={box}>
+            <ClockFace t={tNow} size={days || dur ? 340 : 430} quiet={phase === 'anim'} arc={arc} arcHint={aim} glow={glow} />
+            {dayFill !== null && (
+              <div class="ck-dayfill" data-dayfill={Math.floor(dayFill)}>
+                <div class="ck-dayfill-cap">🌞🌙 24시간 = 하루</div>
+                <DayBar lit={Math.floor(dayFill)} />
               </div>
             )}
           </div>
+          {dur && !days && (
+            <div class="ck-endclock" data-endclock={L(end)}>
+              <span class="ck-endclock-cap">{task.back ? '여기까지' : '끝'}</span>
+              <ClockFace t={end} size={120} quiet />
+              <TimeText t={end} mode={mode} />
+            </div>
+          )}
         </div>
-        <Timeline task={task} tNow={tNow} stepIdx={stepIdx} phase={phase} aim={aim} />
+        <div class="ck-side">
+          <div class={`ck-opts ${longOpts ? 'one' : ''}`}>
+            {task.opts.map((o, i) => {
+              const cls = phase === 'done' ? (o.ok ? 'ok' : i === pick ? 'no' : 'dim') : i === pick ? 'sel' : '';
+              return <button class={`ck-opt ${cls}`} data-opt={o.label} data-ok={o.ok ? '1' : undefined} onClick={() => { if (phase !== 'ask') return; sfx.tap(); setPick(i); }}>{o.label}</button>;
+            })}
+          </div>
+          {phase === 'ask' && (
+            <div class="ck-shift-btns">
+              <button class={`btn sky ck-verify ${pick !== null ? 'pulse' : 'wait'}`} data-ck-verify="1" disabled={pick === null} onClick={run}>🕒 시계로 확인하기</button>
+              <button class="ck-hintbtn" data-ck-hint="1" onClick={() => { sfx.tap(); setHintOn(true); }}>💡 힌트</button>
+            </div>
+          )}
+          {phase === 'ask' && pick === null && !hintOn && <div class="ck-note">먼저 답을 고른 다음, 시계로 확인해요</div>}
+          {phase === 'ask' && hintOn && <Bubble tone="hint" text={shiftHint(task)} />}
+          {phase === 'anim' && caption && <Bubble tone="info" text={caption} />}
+          {phase === 'done' && (
+            <div class="ck-arrive" data-arrive={dur ? ans : L(end)}>
+              <span class="ck-arrive-cap">{dur ? (task.back ? '⏪ 모두' : '⏱ 모두') : '🏁 도착'}</span>
+              {dur ? <span class="ck-time big ck-dur">{durLabel(d)}{task.back ? ' 전' : ''}</span> : <TimeText t={end} mode={mode} ampm={task.ampm} big />}
+              {!dur && mode === 'ap' && <span class="ck-arrive-24" data-h24={h24(end)}>24시간 표기 {h24(end)}</span>}
+            </div>
+          )}
+          {phase === 'done' && (
+            <div class="ck-foot">
+              {chosen?.ok ? <Bubble tone="good" text={`정답! ${shiftExplain(task)}`} /> : <Bubble tone="show" text={chosen?.why || shiftExplain(task)} />}
+              <NextBtn onNext={onNext} />
+            </div>
+          )}
+          {showChips && chips.length > 0 && (
+            <div class="ck-chips" data-ck-chips={chips.length}>
+              {chips.map(c => <span class={`ck-chip ${c.u} ${after ? 'fwd' : 'back'} ${c.cur ? 'cur' : ''}`}>{chipLabel(c)}</span>)}
+              {phase === 'done' && dur && <span class="ck-chip total">= {durLabel(d)}{task.back ? ' 전' : ''}</span>}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-// ---------------- 하루와 여러 날 ----------------
-/** 24시간 막대: 오전 12칸(노랑) + 오후 12칸(남색) — lit칸까지 켜짐 */
-function DayBar({ lit = 24, small }: { lit?: number; small?: boolean }) {
+// ---------------- 하루와 여러 날 · 단위 바꾸기 (1시간 = 60분 · 1주일 = 7일 · 1년 = 12개월) ----------------
+/** 24시간 막대: 오전 12칸(노랑) + 오후 12칸(남색) — lit칸까지 켜짐 · segs를 주면 한 가지 색 막대(단위 카드) */
+function DayBar({ lit = 24, small, segs }: { lit?: number; small?: boolean; segs?: number }) {
+  if (segs) {
+    return (
+      <div class={`ck-daybar unit ${small ? 'small' : ''}`} data-lit={lit} style={{ gridTemplateColumns: `repeat(${segs}, 1fr)` }}>
+        {Array.from({ length: segs }, (_x, i) => <i class={i < lit ? 'on' : ''} />)}
+      </div>
+    );
+  }
   return (
     <div class={`ck-daybar ${small ? 'small' : ''}`} data-lit={lit}>
       {Array.from({ length: 24 }, (_x, i) => <i class={`${i < 12 ? 'am' : 'pm'} ${i < lit ? 'on' : ''}`} />)}
     </div>
   );
 }
-/** 달력 카드 n장(+ 남는 시간 카드) — sums: 카드 아래에 24, 48, 72 … (shown장까지 보임, 나머지는 '?') */
-function DayCards({ n, h, sums, shown, total }: { n: number; h: number; sums: boolean; shown: number; total?: number }) {
-  const acc = daySums(n);
+/** 단위 카드 n장(+ 남는 것 카드) — sums: 카드 아래에 24, 48, 72 …(60, 120 … · 7, 14 … · 12, 24 …) (shown장까지 보임, 나머지는 '?') */
+function DayCards({ n, h, sums, shown, total, u = 'd' }: { n: number; h: number; sums: boolean; shown: number; total?: number; u?: Unit }) {
+  const U = UNITS[u];
+  const acc = unitSums(U.per, n);
+  const segs = u === 'd' ? 0 : u === 'h' ? 12 : U.per;      // 1시간은 5분씩 12칸
+  const restLit = u === 'h' ? Math.round(h / 5) : h;
   return (
-    <div class={`ck-days n${Math.min(8, n + (h ? 1 : 0))}`} data-days={n} data-hours={h}>
+    <div class={`ck-days n${Math.min(8, n + (h ? 1 : 0))} u-${u}`} data-days={n} data-hours={h} data-unit={u}>
       {acc.map((v, i) => (
         <div class="ck-daycard" data-daycard={i + 1}>
-          <div class="ck-daycard-top">{i + 1}일째</div>
-          <div class="ck-daycard-ic">🌞🌙</div>
-          <DayBar small />
-          <div class="ck-daycard-cap">24시간</div>
+          <div class="ck-daycard-top">{u === 'd' ? `${i + 1}일째` : `1${U.big}`}</div>
+          <div class="ck-daycard-ic">{U.icon}</div>
+          {segs ? <DayBar small segs={segs} lit={segs} /> : <DayBar small />}
+          <div class="ck-daycard-cap">{U.per}{U.small}</div>
           {sums && <div class={`ck-sum ${i < shown ? 'on' : ''}`} data-sum={i < shown ? v : '?'}>{i < shown ? v : '?'}</div>}
         </div>
       ))}
       {h > 0 && (
         <div class="ck-daycard more" data-daycard="h">
           <div class="ck-daycard-top">더하기</div>
-          <div class="ck-daycard-ic">⏰</div>
-          <DayBar small lit={h} />
-          <div class="ck-daycard-cap">{h}시간</div>
+          <div class="ck-daycard-ic">{u === 'd' ? '⏰' : U.icon}</div>
+          {segs ? <DayBar small segs={segs} lit={restLit} /> : <DayBar small lit={h} />}
+          <div class="ck-daycard-cap">{h}{U.small}</div>
           {sums && <div class={`ck-sum ${shown > n ? 'on' : ''}`} data-sum={shown > n ? total : '?'}>{shown > n ? total : '?'}</div>}
         </div>
       )}
     </div>
   );
 }
+/** '1주일은 며칠?'·'1년은 몇 개월?'·'1시간은 몇 분?' 그림: 요일 줄 · 달 줄 · 시계 */
+function OneUnit({ u, open }: { u: Unit; open: boolean }) {
+  if (u === 'h') return <div class="ck-oneunit"><ClockFace t={0} size={260} quiet ring={open} glow={open ? 'm' : null} /></div>;
+  const items = u === 'w' ? WD1 : Array.from({ length: 12 }, (_x, i) => `${i + 1}월`);
+  return (
+    <div class={`ck-oneunit chips ${u}`} data-oneunit={u}>
+      {items.map((x, i) => <span class={`ck-unitchip ${u === 'w' && i === 0 ? 'ck-su' : u === 'w' && i === 6 ? 'ck-sa' : ''}`}>{x}{open && <small>{i + 1}</small>}</span>)}
+    </div>
+  );
+}
 export function DayView({ task, tag, onJudge, onNext, onIntro }: TaskProps<DayTask> & { onIntro?: () => void }) {
+  const u: Unit = task.u ?? 'd', U = UNITS[u];
   const [wrong, setWrong] = useState<string[]>([]);
   const [status, setStatus] = useState<'ask' | 'right' | 'show'>('ask');
   const [why, setWhy] = useState('');
@@ -461,7 +506,7 @@ export function DayView({ task, tag, onJudge, onNext, onIntro }: TaskProps<DayTa
   const finish = (ok: boolean) => {
     setStatus(ok ? 'right' : 'show'); setWhy('');
     if (cards) void count(shown);
-    if (task.form === 'turns' || task.form === 'day') void turn();
+    if (u === 'd' && (task.form === 'turns' || task.form === 'day')) void turn();
   };
   const pick = (o: CkOpt) => {
     if (status !== 'ask' || wrong.includes(o.label)) return;
@@ -483,14 +528,14 @@ export function DayView({ task, tag, onJudge, onNext, onIntro }: TaskProps<DayTa
   };
   useEffect(() => { if (hint?.sums && status === 'ask' && cards) setShown(s => Math.max(s, steps - 1)); }, [nth]);
   const ans = task.opts.find(o => o.ok)!.label;
-  const eq = task.form === 'days' ? `${Array(task.n).fill(24).join(' + ')} = ${status === 'ask' ? '?' : task.total}`
-    : task.form === 'mix' ? `${[...Array(task.n).fill(24), task.h].join(' + ')} = ${status === 'ask' ? '?' : task.total}` : '';
+  const eq = task.form === 'days' ? `${Array(task.n).fill(U.per).join(' + ')} = ${status === 'ask' ? '?' : task.total}`
+    : task.form === 'mix' ? `${[...Array(task.n).fill(U.per), task.h].join(' + ')} = ${status === 'ask' ? '?' : task.total}` : '';
   return (
-    <div class="ck-task ck-day" data-ck-task="day" data-kind={task.kind} data-form={task.form} data-ans={ans} data-status={status}>
+    <div class="ck-task ck-day" data-ck-task="day" data-kind={task.kind} data-form={task.form} data-unit={u} data-ans={ans} data-status={status}>
       <QBar q={task.q} tag={tag} />
       <div class="ck-body ck-day-body" ref={box}>
         <div class="ck-day-vis">
-          {(task.form === 'day' || task.form === 'turns') && (
+          {u === 'd' && (task.form === 'day' || task.form === 'turns') && (
             <div class="ck-oneday">
               <ClockFace t={spin * 60} size={250} quiet hourOnly glow={status !== 'ask' ? 'h' : null} />
               <div class="ck-oneday-bar">
@@ -500,9 +545,10 @@ export function DayView({ task, tag, onJudge, onNext, onIntro }: TaskProps<DayTa
               </div>
             </div>
           )}
-          {reverse && <div class="ck-total" data-total={task.total}><b>{task.total}</b>시간 <span>= 하루 24시간씩 묶으면?</span></div>}
-          {showCards && <DayCards n={task.n} h={task.h} sums={sumsOn} shown={shown} total={task.total} />}
-          {eqOn && eq && <div class="ck-eq" data-eq={eq}>{eq}{status !== 'ask' && task.form === 'days' && <span class="ck-eq-x"> · 24 × {task.n} = {task.total}</span>}</div>}
+          {task.form === 'one' && u !== 'd' && <OneUnit u={u} open={status !== 'ask' || nth > 0} />}
+          {reverse && <div class="ck-total" data-total={task.total}><b>{task.total}</b>{U.small} <span>= {U.per}{U.small}씩 묶으면?</span></div>}
+          {showCards && <DayCards n={task.n} h={task.h} sums={sumsOn} shown={shown} total={task.total} u={u} />}
+          {eqOn && eq && <div class="ck-eq" data-eq={eq}>{eq}{status !== 'ask' && task.form === 'days' && <span class="ck-eq-x"> · {U.per} × {task.n} = {task.total}</span>}</div>}
         </div>
         <div class="ck-day-opts">
           {task.opts.map(o => {
@@ -515,8 +561,191 @@ export function DayView({ task, tag, onJudge, onNext, onIntro }: TaskProps<DayTa
           {status === 'right' && <Bubble tone="good" text={`정답! ${dayExplain(task)}`} />}
           {status === 'show' && <Bubble tone="show" text={`정답은 ${ans}. ${dayExplain(task)}`} />}
           {status !== 'ask' && <NextBtn onNext={onNext} />}
-          {status === 'ask' && !hint && onIntro && <button class="ck-hintbtn" data-ck-dayintro="1" onClick={() => { sfx.tap(); onIntro(); }}>🌞🌙 하루 다시 보기</button>}
+          {status === 'ask' && !hint && onIntro && u === 'd' && <button class="ck-hintbtn" data-ck-dayintro="1" onClick={() => { sfx.tap(); onIntro(); }}>🌞🌙 하루 다시 보기</button>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- 달력 (16~18단계): 요일 · 달의 날수(주먹 셈) · 며칠 후·전 날짜 · 며칠이 지났나 ----------------
+/** 그림 달력 한 장: 달 이름 · 일~토 · 날짜 칸 (cell: 칸마다 글과 모양) */
+function MonthGrid({ title, firstW, len, cell, small }: { title: string; firstW: number; len: number; cell: (d: number) => { text: string; cls: string }; small?: boolean }) {
+  const rows = Math.ceil((firstW + len) / 7);
+  return (
+    <div class={`ck-month ${small ? 'small' : ''}`} data-month={title}>
+      <div class="ck-month-title">{title}</div>
+      <div class="ck-month-grid">
+        {WD1.map((w, i) => <span class={`ck-wd ${i === 0 ? 'ck-su' : i === 6 ? 'ck-sa' : ''}`}>{w}</span>)}
+        {Array.from({ length: rows * 7 }, (_x, i) => {
+          const d = i - firstW + 1;
+          if (d < 1 || d > len) return <span class="ck-cell out" />;
+          const c = cell(d);
+          return <span class={`ck-cell ${c.cls} ${i % 7 === 0 ? 'ck-su' : i % 7 === 6 ? 'ck-sa' : ''}`} data-cell={d}>{c.text}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+/** 오늘부터 며칠 후·전 (날짜 없이 요일 칸만): 오늘 칸에 '오늘', 지나간 칸에 +7 · +8 … */
+function WeekGrid({ w0, n, lit }: { w0: number; n: number; lit: Map<number, string> }) {
+  const R = n < 0 ? Math.ceil(Math.max(0, -(w0 + n)) / 7) : 0;
+  const base = R * 7 + w0;
+  const rows = Math.floor((base + Math.max(0, n)) / 7) + 1;
+  return (
+    <div class="ck-month weeks" data-weeks={rows}>
+      <div class="ck-month-title">오늘부터 세어 봐요</div>
+      <div class="ck-month-grid">
+        {WD1.map((w, i) => <span class={`ck-wd ${i === 0 ? 'ck-su' : i === 6 ? 'ck-sa' : ''}`}>{w}</span>)}
+        {Array.from({ length: rows * 7 }, (_x, p) => {
+          const off = p - base, c = lit.get(off);
+          return <span class={`ck-cell ${off === 0 ? 'start' : c ?? 'blank'}`} data-off={off}>{off === 0 ? '오늘' : c ? `${off > 0 ? '+' : '−'}${Math.abs(off)}` : ''}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+/** 주먹 셈법: 1월부터 손등의 볼록한 뼈(31일)·오목한 곳(30일, 2월은 28일) — 주먹 두 개 */
+const BUMP = [1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1];
+function FistWave({ shown, mark, pickMo }: { shown: number; mark: number | null; pickMo: number | null }) {
+  const x = (i: number) => 52 + i * 52 + (i >= 7 ? 40 : 0);
+  const y = (i: number) => (BUMP[i] ? 92 : 132);
+  const line = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_x, k) => `${k ? 'L' : 'M'}${x(a + k)} ${y(a + k)}`).join(' ');
+  return (
+    <svg class="ck-fist" width="720" height="270" viewBox="0 0 720 270" data-fist={shown}>
+      <rect x="18" y="104" width={x(6) - x(0) + 68} height="120" rx="46" class="ck-fist-hand" />
+      <rect x={x(7) - 34} y="104" width={x(11) - x(7) + 68} height="120" rx="46" class="ck-fist-hand" />
+      <text x={(x(0) + x(6)) / 2} y="252" text-anchor="middle" font-size="20" class="ck-fist-cap">왼손 주먹</text>
+      <text x={(x(7) + x(11)) / 2} y="252" text-anchor="middle" font-size="20" class="ck-fist-cap">다시 처음부터</text>
+      <path d={line(0, 6)} class="ck-fist-line" />
+      <path d={line(7, 11)} class="ck-fist-line" />
+      {BUMP.map((b, i) => {
+        const mo = i + 1, on = i < shown;
+        return (
+          <g class={`ck-knuckle ${b ? 'bump' : 'dip'} ${on ? 'on' : ''} ${mark === mo ? 'mark' : ''} ${pickMo === mo ? 'pick' : ''}`} data-mo={mo}>
+            <circle cx={x(i)} cy={y(i)} r={b ? 24 : 18} />
+            <text x={x(i)} y={y(i) - (b ? 34 : 28)} text-anchor="middle" font-size="22" class="ck-knuckle-mo">{mo}월</text>
+            {on && <text x={x(i)} y={y(i) + 7} text-anchor="middle" font-size={b ? 22 : 18} class="ck-knuckle-n">{monthDays(mo)}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+export function CalView({ task, tag, onJudge, onNext }: TaskProps<CalTask>) {
+  const [pick, setPick] = useState<number | null>(null);
+  const [phase, setPhase] = useState<'ask' | 'anim' | 'done'>('ask');
+  const [lit, setLit] = useState(0);
+  const [hintOn, setHintOn] = useState(false);
+  const alive = useRef(true);
+  const timer = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const path = useMemo(() => calPath(task), [task]);
+  useEffect(() => () => { alive.current = false; clearTimeout(timer.current); }, []);
+  const fist = task.form === 'mlen' || task.form === 'm30' || task.form === 'm31';
+  const dates = task.form === 'dshift' || task.form === 'dspan';
+  const ans = task.opts.find(o => o.ok)!.label;
+  const chosen = pick !== null ? task.opts[pick] : null;
+  /** 달력으로 확인하기: 7일씩·하루씩 칸을 켜며 세어 보인다(달의 마지막 날에서 잠깐 멈춤) → 고른 답 채점 */
+  const run = async () => {
+    if (phase !== 'ask' || pick === null) return;
+    sfx.tap(); setPhase('anim'); setHintOn(false);
+    for (let i = 1; i <= path.length && alive.current; i++) {
+      setLit(i);
+      const st = path[i - 1];
+      if (i > 1) { if (st.jump === 7) sfx.whoosh(); else sfx.stroke(); }
+      await wait(fist ? 330 : st.jump === 7 ? 800 : path.length > 16 ? 190 : 300);
+      if (dates && st.mo && path[i] && path[i].mo !== st.mo) await wait(900);
+    }
+    if (!alive.current) return;
+    await wait(300);
+    setPhase('done');
+    const ok = !!chosen?.ok;
+    onJudge(ok);
+    if (ok) { celebrate(box.current); timer.current = window.setTimeout(onNext, 3200); } else sfx.boing();
+  };
+  const shown = phase === 'ask' ? 0 : lit;
+  const cur = shown > 0 ? path[shown - 1] : null;
+  let caption = '';
+  if (phase === 'anim' && cur) {
+    if (task.form === 'wd' || task.form === 'wdN') caption = shown === 1 ? (task.form === 'wd' ? `${task.d0}일에서 시작해요.` : '오늘에서 시작해요.') : cur.jump === 7 ? '7일씩 뛰면 같은 요일이에요!' : '하루씩 세어요.';
+    else if (fist) caption = `${cur.d}월은 ${BUMP[cur.d - 1] ? '볼록한 뼈' : '오목한 곳'} → ${monthDays(cur.d)}일`;
+    else if (dates) {
+      const nx = path[shown];
+      caption = shown === 1 ? `${task.mo}월 ${task.d0}일에서 시작해요.` : nx && nx.mo !== cur.mo ? `${cur.mo}월은 ${monthDays(cur.mo!)}일까지! 다음은 ${nx.mo}월이에요.` : `${shown - 1}일째`;
+      if (nx && cur.mo !== nx.mo && task.n < 0) caption = `${cur.mo}월 1일 전날은 ${nx.mo}월 ${monthDays(nx.mo!)}일이에요.`;
+    }
+  }
+  let vis;
+  if (task.form === 'wd') {
+    const seen = new Map<number, string>();
+    path.slice(0, shown).forEach((s, i) => seen.set(s.d, i === path.length - 1 && phase === 'done' ? 'end' : 'path'));
+    vis = <MonthGrid title="이번 달" firstW={task.firstW} len={task.len} cell={(d) => (d === task.d0 ? { text: String(d), cls: 'start' } : seen.has(d) ? { text: String(d), cls: seen.get(d)! } : { text: '', cls: 'blank' })} />;
+  } else if (task.form === 'wdN') {
+    const seen = new Map<number, string>();
+    path.slice(1, shown).forEach((s, i) => seen.set(s.d, i === path.length - 2 && phase === 'done' ? 'end' : 'path'));
+    vis = <WeekGrid w0={task.w0} n={task.n} lit={seen} />;
+  } else if (fist) {
+    const pm = chosen && task.form !== 'mlen' ? parseInt(chosen.label, 10) : null;
+    vis = <FistWave shown={shown} mark={phase === 'done' ? task.mo : null} pickMo={phase === 'done' ? pm : null} />;
+  } else {
+    const ms = task.mo1 === task.mo ? [task.mo] : [Math.min(task.mo, task.mo1), Math.max(task.mo, task.mo1)];
+    const showOther = task.tier <= 1 || phase !== 'ask' || task.form === 'dspan';
+    const on = new Map<string, string>();
+    path.slice(1, shown).forEach((s, i) => on.set(`${s.mo}-${s.d}`, i === path.length - 2 && phase === 'done' ? 'end' : 'path'));
+    vis = (
+      <div class={`ck-months n${ms.length}`}>
+        {ms.filter(m => m === task.mo || showOther).map(m => (
+          <MonthGrid title={`${m}월`} small={ms.length > 1} firstW={firstWeekday(m)} len={monthDays(m)} cell={(d) => {
+            const key = `${m}-${d}`;
+            if (m === task.mo && d === task.d0) return { text: String(d), cls: 'start' };
+            if (task.form === 'dspan' && m === task.mo1 && d === task.d1 && !on.has(key)) return { text: String(d), cls: 'target' };
+            return { text: String(d), cls: on.get(key) ?? '' };
+          }} />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div class={`ck-task ck-cal ${task.form}`} data-ck-task="cal" data-kind={task.kind} data-form={task.form} data-ans={ans} data-phase={phase}>
+      <QBar q={task.q} tag={tag} />
+      <div class="ck-body ck-cal-body" ref={box}>
+        <div class="ck-cal-row">
+          <div class="ck-cal-vis">
+            {vis}
+            {dates && phase !== 'ask' && shown > 1 && <div class="ck-cal-count" data-count={shown - 1}>{task.n < 0 ? '−' : '+'}{shown - 1}일</div>}
+          </div>
+          <div class="ck-side">
+            <div class="ck-opts">
+              {task.opts.map((o, i) => {
+                const cls = phase === 'done' ? (o.ok ? 'ok' : i === pick ? 'no' : 'dim') : i === pick ? 'sel' : '';
+                return <button class={`ck-opt ${cls}`} data-opt={o.label} data-ok={o.ok ? '1' : undefined} onClick={() => { if (phase !== 'ask') return; sfx.tap(); setPick(i); }}>{o.label}</button>;
+              })}
+            </div>
+            {phase === 'ask' && (
+              <div class="ck-shift-btns">
+                <button class={`btn sky ck-verify ${pick !== null ? 'pulse' : 'wait'}`} data-ck-verify="1" disabled={pick === null} onClick={run}>{fist ? '✊ 주먹으로 확인' : '📅 달력으로 확인'}</button>
+                <button class="ck-hintbtn" data-ck-hint="1" onClick={() => { sfx.tap(); setHintOn(true); }}>💡 힌트</button>
+              </div>
+            )}
+            {phase === 'ask' && pick === null && !hintOn && <div class="ck-note">먼저 답을 고른 다음, {fist ? '주먹으로' : '달력으로'} 확인해요</div>}
+            {phase === 'done' && (
+              <div class="ck-arrive" data-arrive={ans}>
+                <span class="ck-arrive-cap">🏁 정답</span>
+                <span class="ck-time big ck-dur">{ans}</span>
+              </div>
+            )}
+          </div>
+        </div>
+        {/* 말풍선(힌트·풀이)은 아래 한 줄 전체로 — 폰에서 오른쪽 칸이 넘치지 않게 */}
+        {phase === 'ask' && hintOn && <div class="ck-cal-foot"><Bubble tone="hint" text={calHint(task)} /></div>}
+        {phase === 'anim' && caption && <div class="ck-cal-foot"><Bubble tone="info" text={caption} /></div>}
+        {phase === 'done' && (
+          <div class="ck-foot ck-cal-foot">
+            {chosen?.ok ? <Bubble tone="good" text={`정답! ${calExplain(task)}`} /> : <Bubble tone="show" text={`${chosen?.why ? chosen.why + ' ' : ''}${calExplain(task)}`} />}
+            <NextBtn onNext={onNext} />
+          </div>
+        )}
       </div>
     </div>
   );

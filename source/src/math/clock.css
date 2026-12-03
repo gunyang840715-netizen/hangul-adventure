@@ -12,7 +12,6 @@
 .ck-halo { stroke: #ffe066; stroke-linecap: round; opacity: .8; animation: ck-halo 1s ease-in-out infinite; }
 @keyframes ck-halo { 50% { opacity: .25; } }
 .ck-arc.hint { animation: ck-blink .55s ease-in-out infinite; }
-.ck-dir.hint { animation: ck-blink .55s ease-in-out infinite; }
 @keyframes ck-blink { 50% { opacity: .25; } }
 .ck-tag { animation: popIn .3s cubic-bezier(.3, 1.6, .5, 1); transform-box: fill-box; transform-origin: center; }
 .ck-ring { animation: fadeIn .3s ease-out; }
@@ -22,13 +21,14 @@
 .ck-left { position: absolute; right: 24px; top: 24px; font-size: 24px; white-space: nowrap; }
 .ck-left .up { color: #c92a2a; }
 /* 스티커 줄: 본 문제마다 한 칸 — 한 번에 맞히면 ⭐ 스티커 */
-.ck-prog { position: absolute; left: 470px; top: 24px; height: 52px; box-sizing: border-box; display: flex; gap: 5px; align-items: center; background: rgba(255, 255, 255, .88); border-radius: 999px; padding: 0 14px; box-shadow: var(--shadow); }
-.ck-prog i { width: 33px; height: 33px; border-radius: 50%; background: #f1f3f5; border: 3px dashed #d0bfff; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 20px; font-style: normal; line-height: 1; }
+.ck-prog { position: absolute; left: 470px; top: 20px; min-height: 60px; box-sizing: border-box; display: grid; grid-template-columns: repeat(10, 24px); grid-auto-flow: row; gap: 4px; align-items: center; align-content: center; background: rgba(255, 255, 255, .88); border-radius: 26px; padding: 4px 14px; box-shadow: var(--shadow); }
+.ck-prog i { width: 24px; height: 24px; border-radius: 50%; background: #f1f3f5; border: 2px dashed #d0bfff; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 14px; font-style: normal; line-height: 1; }
 .ck-prog i.star { background: #fff3bf; border: 3px solid #ffd43b; animation: popIn .45s cubic-bezier(.3, 1.9, .5, 1); }
 .ck-prog i.help { background: #e7f5ff; border: 3px solid #74c0fc; animation: popIn .3s ease-out; }
 .ck-prog i.now { border: 3px solid #f783ac; box-shadow: 0 0 0 3px rgba(247, 131, 172, .35); }
 .ck-prog i.now:not(.star):not(.help) { background: #fff0f6; }
-.ck-prog-x { font-size: 20px; color: #7a5b8f; margin-left: 6px; white-space: nowrap; }
+.ck-prog-x { grid-column: 1 / -1; font-size: 17px; color: #7a5b8f; text-align: center; white-space: nowrap; }
+.ck-prog i.star, .ck-prog i.help { border-width: 2px; }
 .ck-card { position: absolute; left: 30px; top: 100px; width: 1220px; height: 688px; box-sizing: border-box; padding: 12px 26px 16px; background: rgba(255, 255, 255, .97); border-radius: 40px; box-shadow: var(--shadow); display: flex; flex-direction: column; color: #4a2d5e; }
 .ck-card b { font-weight: normal; }
 .ck-task { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -37,6 +37,8 @@
 /* 문제 줄: 읽어 주기 + 문제 글 */
 .ck-q { display: flex; align-items: center; gap: 14px; min-height: 70px; flex-shrink: 0; }
 .ck-q-text { flex: 1; min-width: 0; font-size: 38px; line-height: 1.25; text-align: left; word-break: keep-all; }
+.ck-q-text.long { font-size: 33px; }
+.ck-q-text.longer { font-size: 29px; }
 .ck-spk { width: 62px; height: 62px; border-radius: 50%; background: #fff3bf; border: 4px solid #ffd43b; box-shadow: 0 4px 0 #fab005; font-size: 30px; line-height: 1; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .ck-spk:active { transform: translateY(3px); box-shadow: 0 1px 0 #fab005; }
 .ck-spk.small { width: 46px; height: 46px; font-size: 22px; border-width: 3px; box-shadow: 0 3px 0 #fab005; }
@@ -47,6 +49,8 @@
 .ck-clockbox { position: relative; width: 520px; height: 520px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .ck-clockbox.small { width: 350px; height: 350px; }
 .ck-clockbox.wide { width: 580px; height: 580px; }
+.ck-clockbox.big { width: 440px; height: 440px; }
+.ck-clockbox.mid { width: 350px; height: 350px; }
 .ck-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; justify-content: center; }
 .ck-next { align-self: center; flex-shrink: 0; white-space: nowrap; }
 .ck-check { align-self: center; white-space: nowrap; }
@@ -59,6 +63,7 @@
 .ck-ampm { display: inline-block; font-size: .62em; padding: 1px 12px; border-radius: 14px; margin-right: 10px; vertical-align: middle; line-height: 1.45; }
 .ck-ampm.am { background: #fff3bf; color: #e67700; }
 .ck-ampm.pm { background: #dbe4ff; color: #364fc7; }
+.ck-date { display: inline-block; font-size: .7em; padding: 1px 10px; border-radius: 12px; margin-right: 8px; vertical-align: middle; line-height: 1.45; background: #e6fcf5; color: #087f5b; }
 
 /* 보기 */
 .ck-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
@@ -109,24 +114,52 @@
 .ck-draghint { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); background: #fff; border: 3px solid #ffd43b; border-radius: 999px; padding: 5px 18px; font-size: 22px; color: #7a4a00; white-space: nowrap; pointer-events: none; animation: ck-nudge 1.5s ease-in-out infinite; }
 @keyframes ck-nudge { 50% { transform: translateX(-50%) translateY(-7px); } }
 
-/* ---------- 몇 분 후·전: 시계 + 타임라인 ---------- */
-.ck-shift-body { flex-direction: column; align-items: stretch; gap: 2px; }
-.ck-shift-top { flex: 1; min-height: 0; display: flex; align-items: center; gap: 24px; }
+/* ---------- 몇 분 후·전 · 몇 시간 몇 분 · 걸린 시간 · 며칠 몇 시 (12-03: 아래 수직선 없앰) ---------- */
+.ck-shift-body { flex-direction: row; align-items: center; gap: 24px; }
+.ck-shift-vis { width: 450px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 .ck-shift .ck-side { gap: 12px; }
 .ck-shift .ck-opt { height: 82px; font-size: 36px; }
+/* 긴 보기('13일 오전 11시 30분')는 글자를 줄여 두 줄 두 칸 그대로 — 폰에서는 버튼 최소 높이(--touch-min)가 커서 한 줄씩 넷이면 넘침 */
+.ck-shift .ck-opts.one .ck-opt { height: 76px; font-size: 27px; padding: 0 4px; letter-spacing: -.5px; }
 .ck-shift-btns { display: flex; gap: 14px; align-items: center; justify-content: center; }
 .ck-verify { font-size: 32px; padding: 14px 30px; white-space: nowrap; }
 .ck-verify.wait { opacity: .5; filter: grayscale(.4); }
 .ck-fwd { color: #1c7ed6; }
 .ck-back { color: #e8590c; }
-.ck-timeline { display: block; margin: 0 auto; flex-shrink: 0; }
-.ck-timeline text { font-family: inherit; }
-.ck-flag { animation: fadeIn .3s ease-out; }
-.ck-arrive { display: flex; align-items: center; justify-content: center; gap: 14px; background: #ebfbee; border: 4px solid #69db7c; border-radius: 24px; padding: 2px 18px; animation: popIn .35s cubic-bezier(.3, 1.6, .5, 1); }
-.ck-arrive .ck-time.big { font-size: 50px; }
+.ck-arrive { display: flex; align-items: center; justify-content: center; gap: 14px; background: #ebfbee; border: 4px solid #69db7c; border-radius: 24px; padding: 2px 18px; animation: popIn .35s cubic-bezier(.3, 1.6, .5, 1); flex-wrap: wrap; }
+.ck-arrive .ck-time.big { font-size: 46px; }
+.ck-shift.days .ck-arrive .ck-time.big { font-size: 38px; }
 .ck-arrive-cap { font-size: 26px; color: #2b8a3e; white-space: nowrap; }
 .ck-arrive-24 { font-size: 22px; color: #5c7c66; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ck-shift .ck-bubble { font-size: 24px; }
+.ck-dur { color: #c2255c; font-variant-numeric: tabular-nums; }
+.ck-shift .ck-bubble, .ck-cal .ck-bubble { font-size: 23px; }
+/* 달력 한 장 (며칠 몇 시) */
+.ck-datecards { display: flex; align-items: center; gap: 10px; }
+.ck-datecard { position: relative; width: 150px; border-radius: 20px; background: #fff; border: 4px solid #ffc9c9; box-shadow: 0 5px 0 #ffa8a8; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+.ck-datecard.small { width: 120px; transform: scale(.92); }
+.ck-datecard-cap { width: 100%; background: #ae3ec9; color: #fff; font-size: 17px; text-align: center; padding: 1px 0; }
+.ck-datecard-top { width: 100%; background: #ff8787; color: #fff; font-size: 22px; text-align: center; padding: 2px 0; }
+.ck-datecard-day { font-size: 30px; line-height: 1.1; color: #4a2d5e; animation: ck-flip .5s ease-out; }
+.ck-datecard-day b { font-size: 54px; font-weight: normal; font-variant-numeric: tabular-nums; }
+.ck-datecard-ap { font-size: 21px; margin: 0 0 6px; padding: 0 12px; border-radius: 12px; }
+.ck-datecard-ap.am { background: #fff3bf; color: #e67700; }
+.ck-datecard-ap.pm { background: #dbe4ff; color: #364fc7; }
+@keyframes ck-flip { from { transform: rotateX(80deg); opacity: .2; } to { transform: none; opacity: 1; } }
+.ck-dc-arrow { font-size: 34px; color: #b197fc; }
+/* 하루(24시간) 걸음: 시계 위에 24시간 막대 */
+.ck-dayfill { position: absolute; left: 4%; right: 4%; top: 50%; transform: translateY(-50%); z-index: 3; background: rgba(255, 255, 255, .94); border: 4px solid #ffd43b; border-radius: 22px; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; align-items: center; box-shadow: var(--shadow); animation: popIn .25s ease-out; }
+.ck-dayfill-cap { font-size: 26px; color: #5f3dc4; }
+.ck-dayfill .ck-daybar { height: 30px; }
+/* 걸린 시간: 끝 시각 작은 시계 */
+.ck-endclock { display: flex; align-items: center; gap: 10px; background: #f8f0fc; border-radius: 22px; padding: 4px 16px 4px 10px; font-size: 32px; }
+.ck-endclock-cap { font-size: 22px; color: #fff; background: #ae3ec9; border-radius: 999px; padding: 2px 12px; white-space: nowrap; }
+/* 지나온 걸음 칩 */
+.ck-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.ck-chip { font-size: 24px; padding: 3px 14px; border-radius: 999px; background: #e7f5ff; color: #1971c2; border: 3px solid #a5d8ff; white-space: nowrap; font-variant-numeric: tabular-nums; animation: popIn .3s ease-out; }
+.ck-chip.back { background: #fff4e6; color: #d9480f; border-color: #ffc078; }
+.ck-chip.day { background: #fff0f6; color: #c2255c; border-color: #fcc2d7; }
+.ck-chip.cur { box-shadow: 0 0 0 4px rgba(255, 212, 59, .75); }
+.ck-chip.total { background: #ebfbee; color: #2b8a3e; border-color: #8ce99a; font-size: 26px; }
 
 /* ---------- 하루와 여러 날: 달력 카드 + 24시간 막대 ---------- */
 .ck-day-body { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -150,6 +183,15 @@
 .ck-daybar i.pm.on { background: #5c7cfa; }
 .ck-daybar.small { width: 104px; height: 12px; gap: 1px; }
 .ck-daybar.small i { border-radius: 2px; }
+.ck-daybar.unit i.on { background: #74c0fc; }
+.u-w .ck-daybar.unit i.on { background: #ff8787; }
+.u-y .ck-daybar.unit i.on { background: #69db7c; }
+.ck-oneunit { display: flex; align-items: center; justify-content: center; }
+.ck-oneunit.chips { flex-wrap: wrap; gap: 10px; max-width: 1000px; }
+.ck-unitchip { min-width: 70px; padding: 8px 12px; border-radius: 18px; background: #fff; border: 4px solid #d0bfff; font-size: 32px; text-align: center; display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.ck-unitchip.ck-su { color: #e03131; }
+.ck-unitchip.ck-sa { color: #1c7ed6; }
+.ck-unitchip small { font-size: 20px; color: #e67700; }
 .ck-oneday { display: flex; align-items: center; gap: 30px; }
 .ck-oneday-bar { width: 640px; display: flex; flex-direction: column; gap: 6px; }
 .ck-oneday-bar.wide { width: 1080px; }
@@ -202,27 +244,28 @@
 .ck-matchcard-s { font-size: 21px; color: #7a5b8f; }
 
 /* ---------- 단계 지도 ---------- */
-.ck-map-head { position: absolute; left: 0; right: 0; top: 100px; margin: 0 auto; width: fit-content; font-size: 27px; color: #5a3d73; white-space: nowrap; background: rgba(255, 255, 255, .9); border-radius: 999px; padding: 6px 26px; box-shadow: var(--shadow); }
-.ck-steps { position: absolute; left: 40px; right: 40px; top: 166px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px 20px; }
-.ck-step { position: relative; height: 212px; border-radius: 34px; background: rgba(255, 255, 255, .96); border: 5px solid #d0bfff; box-shadow: 0 8px 0 #b197fc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #4a2d5e; padding: 8px 10px; box-sizing: border-box; }
+.ck-map-head { position: absolute; left: 0; right: 0; top: 94px; margin: 0 auto; width: fit-content; font-size: 27px; color: #5a3d73; white-space: nowrap; background: rgba(255, 255, 255, .9); border-radius: 999px; padding: 6px 26px; box-shadow: var(--shadow); }
+.ck-steps { position: absolute; left: 30px; right: 30px; top: 152px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px 14px; }
+.ck-step { position: relative; height: 118px; border-radius: 26px; background: rgba(255, 255, 255, .96); border: 4px solid #d0bfff; box-shadow: 0 6px 0 #b197fc; display: flex; flex-direction: row; align-items: center; gap: 8px; color: #4a2d5e; padding: 6px 10px 6px 8px; box-sizing: border-box; text-align: left; }
 .ck-step:active { transform: translateY(4px); }
-.ck-step.done { border-color: #b2f2bb; box-shadow: 0 8px 0 #51cf66; }
-.ck-step.now { border-color: #ffa8cb; box-shadow: 0 8px 0 #f783ac, 0 0 0 6px rgba(255, 212, 59, .8); }
-.ck-step.locked { background: rgba(244, 240, 250, .92); border-color: #dcd3ea; box-shadow: 0 8px 0 #cfc3e0; color: #8f7aa6; }
+.ck-step.done { border-color: #b2f2bb; box-shadow: 0 6px 0 #51cf66; }
+.ck-step.now { border-color: #ffa8cb; box-shadow: 0 6px 0 #f783ac, 0 0 0 5px rgba(255, 212, 59, .8); }
+.ck-step.locked { background: rgba(244, 240, 250, .92); border-color: #dcd3ea; box-shadow: 0 6px 0 #cfc3e0; color: #8f7aa6; }
 .ck-step.locked .ck-step-icon { filter: grayscale(.9); opacity: .55; }
 .ck-step.off { opacity: .55; }
-.ck-step-no { font-size: 20px; color: #7a5b8f; background: #f3efff; padding: 1px 14px; border-radius: 999px; }
+.ck-step-icon { font-size: 44px; line-height: 1; flex-shrink: 0; width: 52px; text-align: center; }
+.ck-step-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.ck-step-no { font-size: 16px; color: #7a5b8f; background: #f3efff; padding: 0 10px; border-radius: 999px; }
 .ck-step.now .ck-step-no { background: #ff8fb8; color: #fff; }
-.ck-step-icon { font-size: 56px; line-height: 1.15; }
-.ck-step-name { font-size: 27px; line-height: 1.18; word-break: keep-all; text-align: center; }
-.ck-step-goal { font-size: 18px; color: #7a5b8f; white-space: nowrap; }
+.ck-step-name { font-size: 22px; line-height: 1.15; word-break: keep-all; }
+.ck-step-goal { font-size: 15px; color: #7a5b8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 /* 통과한 단계의 스티커 */
-.ck-sticker { position: absolute; top: -14px; right: -10px; width: 62px; height: 62px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff9db, #ffd43b); border: 4px solid #fff; box-shadow: 0 4px 0 #fab005, 0 6px 12px rgba(120, 80, 0, .25); display: flex; align-items: center; justify-content: center; font-size: 32px; line-height: 1; transform: rotate(10deg); }
+.ck-sticker { position: absolute; top: -12px; right: -8px; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff9db, #ffd43b); border: 4px solid #fff; box-shadow: 0 4px 0 #fab005, 0 6px 12px rgba(120, 80, 0, .25); display: flex; align-items: center; justify-content: center; font-size: 23px; line-height: 1; transform: rotate(10deg); }
 .ck-sticker.big { position: static; width: 132px; height: 132px; font-size: 70px; border-width: 7px; animation: ck-stick .7s cubic-bezier(.3, 1.7, .5, 1) both; }
 @keyframes ck-stick { from { transform: scale(2.4) rotate(-40deg); opacity: 0; } to { transform: rotate(10deg); opacity: 1; } }
 .ck-lock { position: absolute; top: -14px; right: -6px; font-size: 36px; }
-.ck-map-foot { position: absolute; left: 190px; right: 30px; bottom: 34px; display: flex; gap: 20px; justify-content: center; align-items: center; }
-.ck-map-foot .btn { font-size: 30px; padding: 16px 30px; white-space: nowrap; }
+.ck-map-foot { position: absolute; left: 190px; right: 30px; bottom: 22px; display: flex; gap: 20px; justify-content: center; align-items: center; }
+.ck-map-foot .btn { font-size: 28px; padding: 12px 28px; white-space: nowrap; }
 .ck-map-foot .btn.off { opacity: .5; filter: grayscale(.4); }
 .ck-map-note { position: absolute; left: 0; right: 0; bottom: 122px; z-index: 5; text-align: center; font-size: 24px; color: #5a3d73; }
 .ck-map-note span { background: rgba(255, 255, 255, .88); border-radius: 999px; padding: 6px 22px; box-shadow: var(--shadow); }
@@ -233,8 +276,8 @@
 .ck-result-head { font-size: 54px; line-height: 1.15; color: #4a2f63; }
 .ck-result-sub { font-size: 28px; color: #7a5b8f; word-break: keep-all; }
 .ck-result-row { display: flex; align-items: center; gap: 22px; }
-.ck-marks { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 700px; }
-.ck-marks i { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; font-style: normal; line-height: 1; background: #fff3bf; border: 3px solid #ffd43b; box-sizing: border-box; }
+.ck-marks { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; max-width: 760px; }
+.ck-marks i { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; font-style: normal; line-height: 1; background: #fff3bf; border: 3px solid #ffd43b; box-sizing: border-box; }
 .ck-marks i.help { background: #e7f5ff; border-color: #74c0fc; }
 .ck-marks i.extra { transform: scale(.82); }
 .ck-score { font-size: 34px; }
@@ -244,3 +287,47 @@
 .ck-learned-t { flex: 1; font-size: 30px; line-height: 1.35; word-break: keep-all; color: #5c3d00; }
 .ck-result-btns { display: flex; gap: 22px; margin-top: 4px; }
 .ck-result-btns .btn { white-space: nowrap; }
+
+/* ---------- 달력 (16~18단계, 12-03): 요일 · 주먹 셈 · 며칠 후 날짜 ---------- */
+.ck-cal-body { flex-direction: column; align-items: stretch; gap: 8px; }
+.ck-cal-row { flex: 1; min-height: 0; display: flex; align-items: center; gap: 22px; }
+.ck-cal-vis { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.ck-cal .ck-side { width: 430px; flex: none; }
+.ck-cal-foot { flex-shrink: 0; display: flex; align-items: center; gap: 14px; min-height: 76px; }
+.ck-cal-foot .ck-bubble { flex: 1; }
+.ck-cal .ck-opt { height: 84px; font-size: 36px; }
+.ck-months { display: flex; gap: 14px; align-items: flex-start; }
+.ck-month { background: #fff; border: 4px solid #ffc9c9; border-radius: 22px; overflow: hidden; box-shadow: 0 5px 0 #ffa8a8; }
+.ck-month-title { background: #ff8787; color: #fff; font-size: 26px; text-align: center; padding: 3px 0; }
+.ck-month-grid { display: grid; grid-template-columns: repeat(7, 62px); grid-auto-rows: 47px; gap: 3px; padding: 4px 8px 8px; }
+.ck-month.small .ck-month-grid { grid-template-columns: repeat(7, 46px); grid-auto-rows: 40px; gap: 2px; }
+.ck-month.weeks .ck-month-grid { grid-auto-rows: 60px; }
+.ck-wd { display: flex; align-items: center; justify-content: center; font-size: 22px; color: #7a5b8f; height: 30px; align-self: center; }
+.ck-wd.ck-su { color: #e03131; }
+.ck-wd.ck-sa { color: #1c7ed6; }
+.ck-cell { display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #f8f9fa; font-size: 26px; color: #495057; font-variant-numeric: tabular-nums; }
+.ck-month.small .ck-cell { font-size: 21px; border-radius: 9px; }
+.ck-cell.ck-su { color: #e03131; }
+.ck-cell.ck-sa { color: #1c7ed6; }
+.ck-cell.out { background: transparent; }
+.ck-cell.blank { background: #f1f3f5; }
+.ck-cell.start { background: #ff8fb8; color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #ff8fb8; font-size: 24px; }
+.ck-cell.path { background: #fff3bf; color: #e67700; animation: popIn .25s ease-out; }
+.ck-cell.end { background: #8ce99a; color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #51cf66; animation: popIn .35s cubic-bezier(.3, 1.6, .5, 1); }
+.ck-cell.target { background: #d0ebff; color: #1864ab; box-shadow: inset 0 0 0 3px #4dabf7; }
+.ck-month.weeks .ck-cell { font-size: 21px; }
+.ck-cal-count { position: absolute; right: 4px; bottom: -4px; z-index: 2; font-size: 30px; color: #e67700; background: #fff9db; border: 3px solid #ffd43b; border-radius: 999px; padding: 2px 18px; font-variant-numeric: tabular-nums; }
+/* 주먹 셈 */
+.ck-fist { display: block; overflow: visible; }
+.ck-fist text { font-family: inherit; pointer-events: none; }
+.ck-fist-hand { fill: #ffe8cc; stroke: #ffc078; stroke-width: 4; }
+.ck-fist-line { fill: none; stroke: #f59f00; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
+.ck-fist-cap { fill: #a5683a; }
+.ck-knuckle circle { fill: #fff; stroke: #f59f00; stroke-width: 4; }
+.ck-knuckle.dip circle { fill: #fff9db; stroke: #fcc419; stroke-dasharray: 4 4; }
+.ck-knuckle-mo { fill: #5c3d00; }
+.ck-knuckle.on circle { fill: #fff3bf; }
+.ck-knuckle.on.bump circle { fill: #ffd8a8; }
+.ck-knuckle-n { fill: #c2255c; }
+.ck-knuckle.mark circle { stroke: #2f9e44; stroke-width: 7; fill: #d3f9d8; }
+.ck-knuckle.pick:not(.mark) circle { stroke: #fa5252; stroke-width: 6; }

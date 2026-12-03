@@ -27,7 +27,7 @@ export interface MathState {
   pet?: string; petT?: number;            // 옷장에서 마지막에 고른 친구
   // ---- 10-23 2차: 항목별 단계 · 문제 시간 · 이름 · 집 짓기·꾸미기 (한글 집과 따로) ----
   lv: Record<Cat, number> & { ck?: number }; lvT: Record<string, number>;   // 항목 → 지금 단계 (항목마다 나중에 바꾼 쪽)
-                                          // 11-13: 시계와 시간이 통과한 단계 수는 lv.ck(1~8, 아직 0이면 칸 없음 — clockData.ts), 바꾼 시각은 lvT.ck
+                                          // 11-13: 시계와 시간이 통과한 단계 수는 lv.ck(1~19 — 12-03에 8에서 늘림, 아직 0이면 칸 없음 — clockData.ts), 바꾼 시각은 lvT.ck
   solvedC: DayMap; correctC: DayMap;      // '날짜:항목' → 기기 → 푼 수 / 맞힌 수 (11-13: 시계와 시간은 '날짜:ck'와 유형마다 '날짜:ck.유형')
   timeMul: number; timeMulT: number;      // 문제 시간 배율 (1 보통 · 1.5 넉넉하게 · 0.75 짧게 · 0 끄기)
   name: string; nameT: number;            // 화면에 보일 이름 (부모 설정 → 기기 저장값에만, 저장소에는 없음)
@@ -157,7 +157,7 @@ export function normalizeMath(o: any): MathState | undefined {
   // 항목별 단계: 없으면 예전 12단계 위치에서 옮김
   const lv: MathState['lv'] = lvFromLevel(level);
   if (obj(o.lv)) for (const c of CATS) if (isNum(o.lv[c.id])) lv[c.id] = Math.max(0, Math.min(c.stages.length - 1, Math.floor(o.lv[c.id])));
-  // 11-13 시계와 시간: 통과한 단계 수 1~8 (0·없음·이상한 값이면 칸을 두지 않음 = 처음부터 — 예전 기록과 같은 모양)
+  // 11-13 시계와 시간: 통과한 단계 수 1~19(12-03에 8에서 늘림) (0·없음·이상한 값이면 칸을 두지 않음 = 처음부터 — 예전 기록과 같은 모양)
   if (obj(o.lv) && isNum(o.lv.ck) && Math.floor(o.lv.ck) >= 1) lv.ck = Math.min(CK_MAX, Math.floor(o.lv.ck));
   m.lv = lv;
   m.lvT = timeMap(o.lvT, k => isCat(k) || k === CK_CAT);

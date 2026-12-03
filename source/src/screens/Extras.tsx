@@ -21,7 +21,7 @@ import { ITEM_LIST, ITEM } from '../data/pets';
 import { unlockTable } from '../data/unlock';
 import { STAGES, CATS, DAY_MIN_CHOICES, TIME_CHOICES, ITEM_EVERY, MAT_EVERY, SP_CAT, BK_CAT, catSecRange } from '../math/mathData';
 import { mathState, todayMath, todayCat, mathTotalCorrect, mathMatsLeft, mathSnackTotal, mathPetView, setMathLv, setMathDayMin, setMathTime, setMathName, modeTitle, spellStats, spellWrong, blankStats, blankWrong, clockStats, clockLv, setClockLv } from '../math/mathStore';
-import { CK_STEPS, CK_KIND, CK_MAX, CK_ROUND, CK_PASS, CK_FAST, stepKinds, sampleProblem, seeded } from '../math/clockData';
+import { CK_STEPS, CK_KIND, CK_MAX, CK_ROUND, CK_PASS, stepKinds, sampleProblem, seeded } from '../math/clockData';
 import { SENTS, SP_SEC_RANGE, makeSpellQ } from '../math/spellData';
 import { BK_BY, BK_SEC_RANGE, BK_TYPE_NAME, bkFull } from '../math/blankData';
 import { GateParent } from './GateUI';
@@ -415,7 +415,7 @@ function MathParent({ onSaved }: { onSaved: (m: string) => void }) {
         한글 진도·하루 사용 시간·한글 옷장·한글 집과 따로 · '골고루'만 풀면 항목마다 문제 수가 적어 단계가 거의 안 오름(복습용) · 두 기기 연동됨<br />
         맞춤법: 속담·명언·좋은 말 문장 속 괄호에서 바른 말 둘 중 하나 고르기(단계 없음, 쉬운 문제가 먼저 나오기 쉬움) · 같은 문장도 괄호 자리를 바꿔 다시 나옴 · 틀린 문제는 다음에 다시 나오고(열 문제쯤 뒤·다음 날), 맞히면 이틀 뒤 한 번 더 확인 · '틀린 문제 다시 풀기'로 따로 풀 수 있음 · 하루 공부 시간·하루 {catMax()}문제·정답 보상은 수학과 같이 셈<br />
         빈칸 추리: 글 속 빈칸에 알맞은 말을 보기 셋 중에서 고르기(오답 보기도 그럴듯하지만 글 속 단서로 틀린 것을 알 수 있게 만듦) · 1단계 한 문장(쉬운 것 먼저) → 한 문장 문제를 맞힌 개수가 {bs.need}개가 되면 2단계 짧은 이야기도 섞여 나옴 · 틀리면 단서를 노랗게 보여 주고 고른 말이 왜 아닌지 설명 · 맞히면 가끔 '어느 말을 보고 알았어?'(근거 찾기) · 틀린 문제는 맞춤법처럼 다음에 다시 나옴 · 하루 공부 시간·하루 {catMax()}문제·정답 보상은 수학과 같이 셈<br />
-        시계와 시간: 시계 바늘 알아보기 → 1 정각 읽기 → 2 30분·15분·45분 읽기 → 3 5분 단위 읽기(잘하면 1분 단위 도전) → 4 시계 직접 맞추기(바늘 끌기) → 5 60분 이내의 시간 전후 계산 → 6 시간을 넘나드는 전후 계산 → 7 하루·여러 날의 시간 계산 · 한 판은 본 문제 {CK_ROUND}개, 한 번에(힌트 없이) 맞힌 것이 {CK_PASS}개 이상이면 통과(처음 {CK_FAST}문제를 모두 맞히면 바로 통과) → 다음 단계가 열림 · 정답률에 따라 난이도 자동 조절(쉽게: 도움 숫자·쉬운 수 / 어렵게: 오전·오후, 큰 수, 도전 문제) · 틀리면 정답 대신 힌트를 주고 다시 풀게 함 · 틀린 유형은 두 문제 뒤와 다음 판 처음에 다시 나옴(고치면 이틀 뒤 한 번 더) · 문제마다 제한 시간은 없음 · 하루 공부 시간·하루 {catMax()}문제·정답 보상은 수학과 같이 셈
+        시계와 시간: 시계 바늘 알아보기 → 1 정각 읽기 → 2 30분·15분·45분 읽기 → 3 5분 단위 읽기(잘하면 1분 단위 도전) → 4 시계 직접 맞추기(바늘 끌기) → 5 60분 이내의 시간 전후 계산 → 6 시간을 넘나드는 전후 계산 → 7 몇 시간 후·전 → 8 몇 시간 몇 분 후·전 → 9 걸린 시간(1시간 = 60분) → 10 오전과 오후(낮 12시를 넘어) → 11 하루·여러 날의 시간 계산 → 12 24시간 넘게 전후(며칠 몇 시) → 13 며칠 몇 시까지 몇 시간 → 14 분까지(며칠 몇 시 몇 분) → 15 며칠 몇 시 몇 분까지 몇 시간 몇 분 → 16 달력과 요일(1주일 = 7일) → 17 달마다 날수(주먹 셈)·며칠 후 날짜·1년 = 12개월 → 18 날짜와 시간 종합(달이 바뀌는 날) · 한 판은 본 문제 {CK_ROUND}개, 한 번에(힌트 없이) 맞힌 것이 {CK_PASS}개 이상이면 통과 → 다음 단계가 열림(12-03부터 20문제를 다 풂 — 예전 '처음 6문제 바로 통과' 없음) · 정답률에 따라 난이도 자동 조절(쉽게: 도움 숫자·쉬운 수 / 어렵게: 오전·오후, 큰 수, 도전 문제) · 틀리면 정답 대신 힌트를 주고 다시 풀게 함 · 틀린 유형은 두 문제 뒤와 다음 판 처음에 다시 나옴(고치면 이틀 뒤 한 번 더) · 문제마다 제한 시간은 없음 · 하루 공부 시간·하루 {catMax()}문제·정답 보상은 수학과 같이 셈
       </div>
     </>
   );
@@ -428,7 +428,7 @@ function ClockParent() {
   const m = mathState();
   const [open, setOpen] = useState(false);
   const ck = clockStats(m);
-  const lvText = ck.lv >= CK_MAX ? '일곱 단계 모두 통과(골고루 복습)' : ck.lv === 0 ? `첫걸음 · ${CK_STEPS[0].name}` : `${ck.lv}단계 · ${CK_STEPS[ck.lv].name}`;
+  const lvText = ck.lv >= CK_MAX ? `${CK_MAX - 1}단계 모두 통과(골고루 복습)` : ck.lv === 0 ? `첫걸음 · ${CK_STEPS[0].name}` : `${ck.lv}단계 · ${CK_STEPS[ck.lv].name}`;
   // 추천 복습 문제: 어려워하는 유형이 있으면 그 유형(셋까지), 없으면 지금 단계의 유형 — 날마다 바뀌고 그날은 같은 문제
   const weakKinds = ck.weak.map(w => w.kind);
   const recKinds = (weakKinds.length ? weakKinds : stepKinds(Math.max(1, Math.min(CK_MAX - 1, ck.lv)))).slice(0, 3);

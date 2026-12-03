@@ -1,7 +1,10 @@
 // 시계와 시간 (2026-11-13 사용자 요청 — 수학·맞춤법 모드, 초등 2학년 아이): 단계 지도 → 한 판 → '오늘 배운 것' 한 문장
 // - 단계: 시계 바늘 알아보기 → 1 정각 읽기 → 2 30·15·45분 읽기 → 3 5분 단위 읽기 → 4 시계 직접 맞추기
-//         → 5 60분 이내의 시간 전후 계산 → 6 시간을 넘나드는 전후 계산 → 7 하루·여러 날의 시간 계산 (문제·한 판 규칙은 math/clockData.ts)
-// - 한 판 = 본 문제 10개(한 화면에 한 가지 과제). 한 번에 맞힌 것이 9개 이상이면 통과 → 다음 단계가 열리고 단계 스티커를 받음.
+//         → 5 60분 이내의 시간 전후 계산 → 6 시간을 넘나드는 전후 계산
+//         → (12-03 사용자 요청) 7 몇 시간 후·전 → 8 몇 시간 몇 분 → 9 걸린 시간 → 10 오전과 오후 → 11 하루·여러 날(예전 7단계)
+//         → 12 며칠 몇 시 → 13 며칠 사이 몇 시간 → 14 며칠 몇 시 몇 분 → 15 며칠 사이 몇 시간 몇 분 → 16 달력과 요일 → 17 날수와 날짜 → 18 날짜와 시간 종합
+//         (문제·한 판 규칙은 math/clockData.ts)
+// - 한 판 = 본 문제 20개(12-03 사용자 요청, 예전 10개 — 한 화면에 한 가지 과제). 한 번에 맞힌 것이 18개 이상이면 통과 → 다음 단계가 열리고 단계 스티커를 받음.
 //   정답률에 따라 난이도 자동 조절(쉽게·보통·어렵게), 틀린 유형은 두 문제 뒤와 다음 판 처음에 짧게 다시.
 // - 문제마다 제한 시간은 없다(바늘을 움직이며 이해하는 학습이라). 하루 공부 시간·하루 문제 수·정답 보상(10개마다 꾸미기, 5개마다 재료·간식)은 수학·맞춤법과 같이 씀.
 // - 기록은 State.math 칸에만 (단계 lv.ck · 유형별 상태 sp['ck:유형'] · 하루 기록 '날짜:ck'·'날짜:ck.유형' · 이 학습에 쓴 시간 ms['날짜:ck'])
@@ -16,15 +19,15 @@ import { ITEM } from '../data/pets';
 import { ITEM_EVERY, IDLE_MS, CK_CAT } from '../math/mathData';
 import { catMax } from '../lib/studyCfg';
 import {
-  CK_STEPS, CK_MAX, CK_ROUND, CK_PASS, CK_KIND, CK_MIX_LEARNED, CK_REVIEW_LEARNED,
+  CK_STEPS, CK_MAX, CK_ROUND, CK_PASS, CK_KIND, CK_MIX_LEARNED, CK_REVIEW_LEARNED, CK_DAY_STEP,
   roundStart, roundNext, roundAnswer, roundPassed, startTier, stepStat, isCkKind,
   type RoundState, type RoundItem, type RoundMode, type RoundCfg, type CkKind, type TaskTag,
 } from '../math/clockData';
 import { mathState, todayMath, todayCat, answerClock, addMathMs, mathTimeUp, catFull, clockLv, passClockStep, clockStats, clockDue, mathPet, mathPetInfo, mathWear, mathWho } from '../math/mathStore';
 import { leftText } from './MathScreen';
 import { gateLocked } from '../lib/gate';
-import { ReadView, SetView, ShiftView, DayView, DayIntro, HandsIntro, Spk, speakLine } from './ClockTasks';
-import { CLOCK_LOCKED, CLOCK_PASS, CLOCK_FAST, CLOCK_MORE, CLOCK_ALL } from '../data/voice';
+import { ReadView, SetView, ShiftView, DayView, CalView, DayIntro, HandsIntro, Spk, speakLine } from './ClockTasks';
+import { CLOCK_LOCKED, CLOCK_PASS, CLOCK_FAST, CLOCK_MORE, CLOCK_ALL_N } from '../data/voice';
 import '../math/math.css';
 import '../math/clock.css';
 
@@ -34,7 +37,7 @@ interface Mark { tag: TaskTag; ok: boolean }
 interface Result {
   mode: RoundMode | 'hands'; step: number;
   how: 'pass' | 'fast' | 'more' | 'done' | 'stop';   // 통과 · 바로 통과 · 조금 더 · (통과 판정이 없는 판) 끝 · 오늘 시간·문제 수 끝
-  opened: number | null;                             // 새로 열린 단계 (CK_MAX이면 일곱 단계 모두 통과)
+  opened: number | null;                             // 새로 열린 단계 (CK_MAX이면 모든 단계 통과)
   main: number; right: number; stars: number; solved: number;
   learned: string;                                   // 오늘 배운 것 한 문장
   stop: null | 'time' | 'cat';                       // 끝났을 때 오늘 더 풀 수 없는 까닭 (공부 시간·문제 수)
@@ -141,7 +144,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
     judgedN.current = -1; nextN.current = -1;
     nextTask();
   };
-  /** 단계 열기: 0 바늘 알아보기 · 7단계를 처음 할 때는 '하루는 24시간' 장면부터 */
+  /** 단계 열기: 0 바늘 알아보기 · 하루·여러 날 단계(11단계 — 예전 7단계)를 처음 할 때는 '하루는 24시간' 장면부터 */
   const openStep = (step: number, force = false) => {
     const m = mathState();
     if (!force) {
@@ -155,7 +158,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
     if (!force) sfx.tap();
     setRes(null); setMarks([]);
     if (step === 0) { setView('hands'); return; }
-    if (step === 7 && !['d1', 'd2', 'd3'].some(k => m.sp['ck:' + k])) { introBack.current = false; setView('dayintro'); return; }
+    if (step === CK_DAY_STEP && !['d1', 'd2', 'd3'].some(k => m.sp['ck:' + k])) { introBack.current = false; setView('dayintro'); return; }
     begin('level', step);
   };
   const handsDone = () => {
@@ -166,7 +169,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
   };
   const dayIntroDone = () => {
     if (introBack.current) { introBack.current = false; setN(x => x + 1); setView('task'); return; }   // 풀던 문제로 (새로 그림)
-    begin('level', 7);
+    begin('level', CK_DAY_STEP);
   };
 
   /** 한 문제 채점 (ok = 힌트를 보기 전에 한 번에 맞혔나) — 문제마다 한 번만 */
@@ -197,7 +200,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
     if (view !== 'result' || !res) return;
     const pass = res.how === 'pass' || res.how === 'fast';
     if (pass) { sfx.fanfare(); burst(640, 300, 'confetti'); } else if (res.how !== 'stop') sfx.sparkle();
-    const head = res.opened === CK_MAX ? CLOCK_ALL : res.how === 'fast' ? CLOCK_FAST : pass ? CLOCK_PASS : res.how === 'more' ? CLOCK_MORE : '';
+    const head = res.opened === CK_MAX ? CLOCK_ALL_N : res.how === 'fast' ? CLOCK_FAST : pass ? CLOCK_PASS : res.how === 'more' ? CLOCK_MORE : '';
     void sayAll([head, res.learned].filter(Boolean));
   }, [res]);
 
@@ -239,7 +242,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
     const stop = stopNow();
     const head = stop === 'time' ? '오늘 공부 시간이 끝났어요! 내일 또 해요 🎉'
       : stop === 'cat' ? `오늘 시계와 시간 ${catMax()}문제를 다 풀었어요! 🎉`
-        : lv >= CK_MAX ? CLOCK_ALL
+        : lv >= CK_MAX ? CLOCK_ALL_N
           : lv === 0 ? '시계 바늘부터 알아봐요! 👆'
             : `지금은 ${lv}단계! ${CK_ROUND}문제 중 ${CK_PASS}문제를 한 번에 맞히면 통과`;
     body = (
@@ -254,15 +257,16 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
           {CK_STEPS.map(sd => {
             const state = sd.step < lv ? 'done' : sd.step === lv ? 'now' : 'locked';
             const r = stepStat(stats.kinds, sd.step);
-            const sub = state === 'locked' ? '앞 단계를 통과하면 열려요' : state === 'now' ? `▶ ${sd.goal}` : r.solved ? `최근 ${Math.round(r.rate * 100)}% · 다시 하기` : '다시 보기';
+            const sub = state === 'locked' ? '🔒 앞 단계 먼저' : state === 'now' ? `▶ ${sd.goal}` : r.solved ? `최근 ${Math.round(r.rate * 100)}% · 다시 하기` : '다시 보기';
             return (
-              <button class={`ck-step ${state} ${stop ? 'off' : ''}`} data-ck-step={sd.step} data-state={state} onClick={() => openStep(sd.step)}>
-                <span class="ck-step-no">{stepLabel(sd.step)}</span>
+              <button class={`ck-step ${state} ${stop ? 'off' : ''}`} data-ck-step={sd.step} data-state={state} title={sd.name} onClick={() => openStep(sd.step)}>
                 <span class="ck-step-icon">{sd.icon}</span>
-                <span class="ck-step-name">{sd.name}</span>
-                <span class="ck-step-goal">{sub}</span>
+                <span class="ck-step-txt">
+                  <span class="ck-step-no">{stepLabel(sd.step)}</span>
+                  <span class="ck-step-name">{sd.short}</span>
+                  <span class="ck-step-goal">{sub}</span>
+                </span>
                 {state === 'done' && <span class="ck-sticker" data-ck-sticker={sd.step}>⭐</span>}
-                {state === 'locked' && <span class="ck-lock">🔒</span>}
               </button>
             );
           })}
@@ -271,7 +275,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
         <div class="ck-map-foot">
           {due.length > 0 && <button class={`btn mint ${stop ? 'off' : ''}`} data-ck-review={due.length} onClick={() => { if (stop) { sfx.boing(); return; } sfx.tap(); begin('review', lv); }}>🔁 틀린 유형 복습 ({due.length})</button>}
           <button class={`btn sky ${lv < CK_MAX || stop ? 'off' : ''}`} data-ck-mix={lv >= CK_MAX ? '1' : '0'}
-            onClick={() => { if (lv < CK_MAX || stop) { sfx.boing(); if (lv < CK_MAX) { setNote('일곱 단계를 모두 통과하면 열려요.'); clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setNote(''), 3000); } return; } sfx.tap(); begin('mix', 0); }}>
+            onClick={() => { if (lv < CK_MAX || stop) { sfx.boing(); if (lv < CK_MAX) { setNote(`${CK_MAX - 1}단계까지 모두 통과하면 열려요.`); clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setNote(''), 3000); } return; } sfx.tap(); begin('mix', 0); }}>
             {lv < CK_MAX ? '🔒' : '🎲'} 골고루 복습
           </button>
           {closetBtn()}
@@ -290,7 +294,7 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
     const head = res.how === 'stop' ? (res.stop === 'time' ? '⏰ 오늘 공부 시간 끝!' : `오늘 ${catMax()}문제 끝! 🎉`)
       : all ? '🏆 모두 통과!' : res.how === 'fast' ? '🚀 벌써 잘하네요!' : pass ? '🎉 통과!' : res.how === 'more' ? '💪 조금만 더!' : '👏 잘했어요!';
     const sub = res.how === 'stop' ? '내일 이어서 해요.'
-      : all ? CLOCK_ALL
+      : all ? CLOCK_ALL_N
         : pass && nextStep !== null ? `${stepLabel(nextStep)}가 열렸어요 · ${CK_STEPS[nextStep].name}`
           : res.how === 'more' ? `${CK_ROUND}문제 중 ${CK_PASS}문제를 한 번에 맞히면 통과예요. 이번에는 ${res.right}문제!`
             : res.mode === 'review' ? '틀렸던 유형을 다시 풀어 봤어요.' : res.mode === 'mix' ? '골고루 복습 한 판 끝!' : res.mode === 'hands' ? '바늘의 이름과 하는 일을 다시 봤어요.' : `${CK_STEPS[res.step].name} 연습 한 판 끝!`;
@@ -374,7 +378,8 @@ export function ClockScreen({ onBack, onCloset }: { onBack: () => void; onCloset
             task.type === 'read' ? <ReadView key={n} task={task} tag={item.tag} onJudge={judge} onNext={next} />
               : task.type === 'set' ? <SetView key={n} task={task} tag={item.tag} onJudge={judge} onNext={next} />
                 : task.type === 'shift' ? <ShiftView key={n} task={task} tag={item.tag} onJudge={judge} onNext={next} />
-                  : <DayView key={n} task={task} tag={item.tag} onJudge={judge} onNext={next} onIntro={() => { introBack.current = true; setView('dayintro'); }} />
+                  : task.type === 'cal' ? <CalView key={n} task={task} tag={item.tag} onJudge={judge} onNext={next} />
+                    : <DayView key={n} task={task} tag={item.tag} onJudge={judge} onNext={next} onIntro={() => { introBack.current = true; setView('dayintro'); }} />
           )}
         </div>
       </>
